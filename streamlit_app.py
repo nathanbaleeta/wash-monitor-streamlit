@@ -1,3 +1,6 @@
+from http.client import IncompleteRead
+from pathlib import Path
+
 import streamlit as st
 import pandas as pd
 import altair as alt
@@ -19,18 +22,11 @@ API_ENDPOINT = 'https://raw.githubusercontent.com/nathanbaleeta/wash-monitor-str
 
 # Function to fetch data from the API
 # Cache the data to prevent re-fetching on every rerun
-@st.cache_data 
+@st.cache_data
 def get_raw_data(url) -> pd.DataFrame:
-    try:
-        # Read the CSV data directly into a DataFrame
-        data = pd.read_csv(url)
-        
-        # convert year into date like object
-        data['date'] = pd.to_datetime(data['year'], format='%Y')
-        return data
-    except Exception as e:
-        st.error(f"Error fetching data: {e}")
-        return None
+    data = pd.read_csv(url)
+    data['date'] = pd.to_datetime(data['year'], format='%Y')
+    return data
 
 # Aggregate data and return summarized polars dataframe  
 # def aggregate_service_type(data) -> pd.DataFrame:
@@ -72,7 +68,15 @@ def aggregate_service_level(data) -> pd.DataFrame:
 #############################################################################
 # ETL pipeline                                                              #
 #############################################################################
-api_data = get_raw_data(API_ENDPOINT)
+try:
+    try:
+        api_data = get_raw_data(API_ENDPOINT)
+    except (OSError, IncompleteRead):
+        api_data = get_raw_data(Path(__file__).parent / "datasets" / "combined_service_level_data.csv")
+        st.warning("The online dataset is unavailable. Showing the bundled copy, which may be older.")
+except Exception as e:
+    st.error(f"Error fetching data: {e}")
+    st.stop()
 
 aggregated_data_service_type = aggregate_service_type(api_data)
 
